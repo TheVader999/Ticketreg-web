@@ -1,3 +1,8 @@
+Whisper Small multilingual — OpenAI, ONNX conversion by Xenova.
+https://huggingface.co/Xenova/whisper-small/tree/2d67713f236afa48a18992566e7647f6ca848e13
+Apache License 2.0, see runtime/LICENSE.
+On GitHub Pages the quantized weights are split into pieces and streamed in order without modification.
+
 Whisper Tiny multilingual — OpenAI, ONNX conversion by Xenova.
 https://huggingface.co/Xenova/whisper-tiny/tree/5332fcc35e32a33b86612b9a57a89be7906102b1
 Apache License 2.0, see runtime/LICENSE.
