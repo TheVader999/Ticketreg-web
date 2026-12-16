@@ -21,19 +21,43 @@ else if(params.has('pages')){
   split('decoder_model_merged_quantized',8,156780950)
 }
 const nativeFetch=self.fetch.bind(self)
+// Same published files, pinned to the commit containing both models. Only
+// static GETs go to GitHub Raw. Keep the Pages URLs as cache keys and fallback.
+const raw='https://raw.githubusercontent.com/TheVader999/Ticketreg-web/effc98ba80335e4ee2638653eb9d58fa87e1e08b/'
+async function download(url,options){
+  const path=new URL(url).pathname
+  if(params.has('pages')&&path.startsWith('/Ticketreg-web/speech/')){
+    const controller=new AbortController()
+    const timeout=setTimeout(()=>controller.abort(),15000)
+    try{
+      const res=await nativeFetch(raw+path.slice('/Ticketreg-web/'.length),{
+        credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal
+      })
+      if(res.ok&&res.body)return res
+    }catch{}finally{clearTimeout(timeout)}
+  }
+  return nativeFetch(url,options)
+}
 const cache=withProgress?Promise.resolve().then(()=>caches.open('ticketreg-speech-20261216')).catch(()=>null):null
 env.useBrowserCache=false // cache the original pieces, including WASM, below
-let bytes=0,last=-1
+let bytes=0,last=-1,lastReport=0
 function report(size){
   if(!withProgress)return
   bytes+=size
   const percent=Math.min(99,Math.floor(bytes*100/(compact?65223451:273600000)))
-  if(percent!==last)self.postMessage({type:'progress',percent:last=percent})
+  // A single percent can take minutes on a slow connection. Reset the
+  // inactivity timer while bytes arrive, even when the number hasn't changed.
+  const now=performance.now()
+  if(percent!==last||now-lastReport>=5000){
+    lastReport=now
+    last=percent
+    self.postMessage({type:'progress',percent})
+  }
 }
 async function asset(url,options) {
   const store=await cache
   const hit=await store?.match(url).catch(()=>null)
-  const response=hit||await nativeFetch(url,options)
+  const response=hit||await download(url,options)
   if(!response.ok||!response.body)return response
   const reader=response.body.getReader()
   const stream=new ReadableStream({
