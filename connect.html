@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Вход в Ticketreg</title>
+<p>Вернитесь на вкладку Ticketreg.</p>
+<script>
+const data=new URLSearchParams(location.hash.slice(1))
+history.replaceState({},'',location.pathname)
+const channel=data.get('channel')
+if(/^[a-f0-9]{48}$/.test(channel)&&'BroadcastChannel' in window){
+  const pipe=new BroadcastChannel('ticketreg-'+channel)
+  pipe.postMessage({channel,token:data.get('token'),admin:data.get('admin')==='true'})
+  pipe.close()
+  setTimeout(()=>window.close(),300)
+}
+</script></html>

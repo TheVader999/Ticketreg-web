@@ -1,0 +1,10 @@
+Whisper Tiny multilingual — OpenAI, ONNX conversion by Xenova.
+https://huggingface.co/Xenova/whisper-tiny/tree/5332fcc35e32a33b86612b9a57a89be7906102b1
+Apache License 2.0, see runtime/LICENSE.
+The quantized decoder is served as two chunks and joined in memory, with no change to the weights.
+
+Transformers.js — Hugging Face, Apache License 2.0, see runtime/LICENSE.
+https://github.com/huggingface/transformers.js
+
+ONNX Runtime Web — Microsoft, MIT license, see runtime/ONNX-LICENSE.txt.
+https://github.com/microsoft/onnxruntime
