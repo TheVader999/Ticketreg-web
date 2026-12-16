@@ -1,20 +1,31 @@
 import {env,pipeline} from './runtime/transformers.min.js'
+import {transcribe} from './russian.js?v=1'
 env.allowLocalModels = true
 env.allowRemoteModels = false
 env.localModelPath = new URL('./models/',self.location.href).href
 env.backends.onnx.wasm.wasmPaths = new URL('./runtime/',self.location.href).href
 env.backends.onnx.wasm.numThreads = 1
 
-// Keep the compact Russian-capable model and runtime on the same host as the page.
-// The decoder is split to fit the per-file limit of the original hosting service.
-const compact=new URL(location.href).searchParams.has('compact')
+const params=new URL(location.href).searchParams
+// The standalone app loads the worker without a query and expects only start/result.
+const withProgress=params.has('v')
+const compact=params.has('compact')
 const modelId=compact?'Xenova/whisper-tiny':'Xenova/whisper-small'
-const decoder=new URL('./models/Xenova/whisper-tiny/onnx/decoder_model_merged_quantized.onnx',location.href).href
+const parts=new Map()
+function split(name,count,size){
+  parts.set(env.localModelPath+modelId+'/onnx/'+name+'.onnx',{count,size})
+}
+if(compact)split('decoder_model_merged_quantized',2,30727765)
+else if(params.has('pages')){
+  split('encoder_model_quantized',5,92324809)
+  split('decoder_model_merged_quantized',8,156780950)
+}
 const nativeFetch=self.fetch.bind(self)
-const cache=Promise.resolve().then(()=>caches.open('ticketreg-speech-20261216')).catch(()=>null)
+const cache=withProgress?Promise.resolve().then(()=>caches.open('ticketreg-speech-20261216')).catch(()=>null):null
 env.useBrowserCache=false // cache the original pieces, including WASM, below
 let bytes=0,last=-1
 function report(size){
+  if(!withProgress)return
   bytes+=size
   const percent=Math.min(99,Math.floor(bytes*100/(compact?65223451:273600000)))
   if(percent!==last)self.postMessage({type:'progress',percent:last=percent})
@@ -42,22 +53,29 @@ async function asset(url,options) {
 }
 self.fetch=async(input,options)=>{
   const url=new URL(input.url||input,location.href).href
-  if(url===decoder){
-    const parts=await Promise.all([0,1].map(i=>asset(url+'.'+i,options)))
-    if(parts.some(p=>!p.ok))throw Error('Decoder unavailable')
-    const readers=parts.map(p=>p.body.getReader())
+  if(parts.has(url)){
+    // Read one piece per stream at a time to limit memory use on phones.
+    const {count,size}=parts.get(url)
+    let index=0,reader,received=0
     return new Response(new ReadableStream({
       async pull(controller){
-        while(readers.length){
-          const {value,done}=await readers[0].read()
-          if(!done){controller.enqueue(value);return}
-          readers.shift()
+        while(reader||index<count){
+          if(!reader){
+            const part=await asset(url+'.'+index++,options)
+            if(!part.ok||!part.body)throw Error('Missing model data')
+            reader=part.body.getReader()
+          }
+          const {value,done}=await reader.read()
+          if(!done){received+=value.byteLength;controller.enqueue(value);return}
+          reader=null
         }
+        if(received!==size)throw Error('Incomplete model data')
         controller.close()
-      }
-    }),{headers:{'Content-Type':'application/octet-stream','Content-Length':'30727765'}})
+      },
+      cancel(reason){return reader?.cancel(reason)}
+    }),{headers:{'Content-Type':'application/octet-stream','Content-Length':String(size)}})
   }
-  if(url.startsWith(env.localModelPath)||url.endsWith('.wasm'))return asset(url,options)
+  if(withProgress&&(url.startsWith(env.localModelPath)||url.endsWith('.wasm')))return asset(url,options)
   return nativeFetch(input,options)
 }
 
@@ -65,13 +83,12 @@ let loading
 self.onmessage=async({data})=>{
   try {
     loading??=pipeline('automatic-speech-recognition',modelId,{dtype:'q8',device:'wasm'}).then(model=>{
-      self.postMessage({type:'ready'})
+      if(withProgress)self.postMessage({type:'ready'})
       return model
     })
     const model=await loading
     if(data==='prepare')return
     self.postMessage({type:'start'})
-    const result=await model(data,{language:'russian',task:'transcribe',chunk_length_s:25,stride_length_s:4,num_beams:1})
-    self.postMessage({type:'result',text:result.text.trim()})
+    self.postMessage({type:'result',text:await transcribe(model,data)})
   }catch{self.postMessage({type:'error'})}
 }
